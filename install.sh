@@ -118,7 +118,7 @@ mkdir -p "$HOME/.config/systemd/user"
 cp extra/gimplogin-recompile.path extra/gimplogin-recompile.service "$HOME/.config/systemd/user/"
 systemctl --user daemon-reload 2>/dev/null || true
 systemctl --user enable --now gimplogin-recompile.path 2>/dev/null \
-    && say "Auto-recompile is on: saving theme.xcf or fonts.toml updates the login screen" \
+    && say "Auto-recompile is on: saving theme.xcf or config.toml updates the login screen" \
     || warn "Couldn't turn on auto-recompile; run 'gimplogin -rc' after editing your theme."
 
 # ---------------------------------------------------------------- 6. enable greetd

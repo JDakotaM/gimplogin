@@ -4,7 +4,7 @@
 use crate::backend::{Backend, Mode};
 use crate::config::{Config, FontSize, Style};
 use crate::layout::{Layout, ModuleRect};
-use crate::modules::{self, ModuleCtx};
+use crate::modules::{self, CurrentUser, ModuleCtx};
 use crate::sessions;
 use gtk::prelude::*;
 use gtk::{gdk, glib};
@@ -17,7 +17,8 @@ pub struct Options {
     pub mode: Mode,
     /// Where background.png and layout.json are.
     pub theme_dir: PathBuf,
-    pub fonts: PathBuf,
+    /// config.toml
+    pub config: PathBuf,
     pub fullscreen: bool,
     /// Render the window to this PNG and quit (with -t).
     pub screenshot: Option<PathBuf>,
@@ -136,8 +137,8 @@ fn font_px(style: &Style, kind: &str, w: i32, h: i32, pad: f64, t: &Transform) -
 }
 
 fn module_css(sel: &str, style: &Style, m: &ModuleRect, w: i32, h: i32, t: &Transform) -> String {
-    let pad = style.padding.unwrap_or(0.0) * t.len();
-    let radius = style.radius.unwrap_or(0.0) * t.len();
+    let pad = style.padding_px(&m.kind) * t.len();
+    let radius = style.radius.unwrap_or(0.0).max(0.0) * t.len();
     let size = font_px(style, &m.kind, w, h, pad, t).max(4.0);
     // color = "layer": text in the rectangle's own colour from GIMP
     let fg = match style.color.as_deref().map(str::trim) {
@@ -163,7 +164,8 @@ fn module_css(sel: &str, style: &Style, m: &ModuleRect, w: i32, h: i32, t: &Tran
     let bg = css_color(style.background.as_deref().unwrap_or("none"), m.color);
     let field = css_color(style.field_background.as_deref().unwrap_or("none"), m.color);
     let accent = css_color(style.accent.as_deref().unwrap_or("none"), m.color);
-    let inner_r = (radius * 0.5).max(size * 0.3);
+    // fields and buttons follow the module's corners (radius = 0: all square)
+    let inner_r = radius * 0.5;
     let ctrl_h = size * 2.2;
 
     let mut css = String::new();
@@ -196,7 +198,25 @@ fn module_css(sel: &str, style: &Style, m: &ModuleRect, w: i32, h: i32, t: &Tran
         small = size * 0.85,
         gap = style.spacing.unwrap_or(10.0) * t.len(),
     );
-    if style.dropdown == Some(true) {
+    if m.kind == "mod5" {
+        // the picture's frame carries the background and shape, not the rectangle
+        let side = (w.min(h) as f64 - 2.0 * pad).max(1.0);
+        let r = if style.frame.as_deref().map(str::trim) == Some("square") {
+            0.0
+        } else {
+            side / 2.0
+        };
+        let icon = side * 0.6;
+        let _ = write!(
+            css,
+            r#"
+{sel} {{ background-color: transparent; border-radius: 0; }}
+{sel} .gl-avatar {{ background-color: {bg}; border-radius: {r:.1}px; }}
+{sel} .gl-avatar image {{ -gtk-icon-size: {icon:.1}px; color: alpha({fg}, 0.85); }}
+"#
+        );
+    }
+    if style.dropdown == Some(true) && m.kind == "mod3" {
         // the icon fills most of the rectangle; the menu looks like the module
         let icon = ((w.min(h) as f64 - 2.0 * pad) * 0.55).max(8.0);
         let menu_bg = if bg == "transparent" {
@@ -258,7 +278,7 @@ fn build(app: &gtk::Application, opts: &Options) {
             fallback_layout()
         }
     };
-    let config = Config::load_or_default(&opts.fonts);
+    let config = Config::load_or_default(&opts.config);
     let backend = Backend { mode: opts.mode };
 
     let monitor = display.monitors().item(0).and_downcast::<gdk::Monitor>();
@@ -288,12 +308,14 @@ fn build(app: &gtk::Application, opts: &Options) {
     let selected = wanted
         .and_then(|k| sessions.iter().position(|s| s.matches(&k)))
         .unwrap_or(0);
+    let default_user = config.general.default_user.clone().or(last_user);
     let ctx = ModuleCtx {
         app: app.clone(),
         backend,
         sessions,
         selected_session: Rc::new(Cell::new(selected)),
-        default_user: config.general.default_user.clone().or(last_user),
+        user: Rc::new(CurrentUser::new(default_user.as_deref().unwrap_or(""))),
+        default_user,
         xsession_wrapper: config.general.xsession_wrapper.clone(),
     };
 
@@ -337,6 +359,7 @@ fn build(app: &gtk::Application, opts: &Options) {
             "mod2" => modules::login::build(&style, &ctx),
             "mod3" => modules::power::build(&style, &ctx),
             "mod4" => modules::session::build(&style, &ctx),
+            "mod5" => modules::avatar::build(&style, &ctx),
             other => {
                 eprintln!(
                     "gimplogin: no module called {other} (layer '{}'), skipping",

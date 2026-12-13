@@ -60,6 +60,7 @@ gimp ~/.config/gimplogin/theme.xcf
 | `mod2` | login box (username, password, button) |
 | `mod3` | power buttons (suspend, restart, shut down…) |
 | `mod4` | desktop picker (GNOME, KDE, Hyprland, …) |
+| `mod5` | profile picture of the user logging in |
 
 Then save (**File → Save**, or Ctrl+S).
 
@@ -72,30 +73,42 @@ That's it. Your new login screen appears on the next boot.
 
 ---
 
-## Fonts and colours
+## Settings: fonts, colours and options
 
-Fonts, text colours and button styles live in `~/.config/gimplogin/fonts.toml`. Every option is
-explained in comments inside the file. After editing it, run `gimplogin -t` to see the change
-right away.
+Fonts, text colours, button styles and module options live in `~/.config/gimplogin/config.toml`.
+Every option is explained in comments inside the file. (It used to be called `fonts.toml`; an old
+`fonts.toml` is renamed to `config.toml` the next time you run `gimplogin -rc`.) After editing it,
+run `gimplogin -t` to see the change right away.
 
 Some handy options:
 
 - `color = "layer"` makes text the same colour as the rectangle you drew.
 - `background = "layer"` uses the rectangle itself as the widget's background.
 - `size = "fit"` sizes the text to fill its rectangle.
+- `radius = 24` sets a module's corner radius (`0` for square corners).
+- Under `[mod2]` (login), `padding = no` removes the padding so the fields stretch to fill the
+  layer edge to edge; `padding = yes` keeps it.
+- Under `[mod2]`, `dropdown = yes` lets you pick the username from a list of the computer's
+  users instead of typing it. The default user (`default_user`, or whoever logged in last) is
+  picked when the screen appears.
 - Under `[mod3]`, `dropdown = yes` turns the power buttons into a single icon that opens a menu.
+- Under `[mod5]`, `frame = circle` or `frame = square` sets the profile picture's shape.
 
 ## Tips
 
 - **Two clocks?** Name a second layer `mod1:date` and give it a date format under
-  `["mod1:date"]` in fonts.toml. Any `modN:something` name works for styled copies.
+  `["mod1:date"]` in config.toml. Any `modN:something` name works for styled copies.
 - **Don't want a widget?** Leave its layer out. With no `mod3` you get no power buttons.
   (Keep `mod2`, though, or nobody can log in.)
 - **Groups work:** a layer group named `mod2` counts as one widget covering everything inside it.
 - **Rectangles are measured by their pixels**, so drawing on a full-size layer is fine. The layer
   needs transparency (Layer → Transparency → Add Alpha Channel).
 - **Different screen shape than your image?** Set `fit = "stretch"`, `"cover"` or `"contain"`
-  under `[general]` in fonts.toml.
+  under `[general]` in config.toml.
+- **Profile picture (`mod5`)** shows the picture of whoever is typed or picked in the login box:
+  the one you set in your desktop's settings (GNOME, KDE…), with Mugshot, or anything else that
+  uses AccountsService. A `~/.face` file also works if your home folder is readable by others.
+  Without a picture you get a plain person icon.
 - **Custom fonts** must be installed system-wide (in `/usr/share/fonts`). The login screen
   can't see fonts in your home folder.
 
@@ -137,7 +150,7 @@ sudo systemctl enable greetd
 
 ```
 ~/.config/gimplogin/theme.xcf    your theme (edit in GIMP)
-~/.config/gimplogin/fonts.toml   fonts and styling
+~/.config/gimplogin/config.toml  fonts, styling and options
 /var/lib/gimplogin/              compiled theme the login screen reads
 /etc/greetd/config.toml          greetd config (old one saved as config.toml.orig)
 ```

@@ -1,4 +1,4 @@
-//! `fonts.toml`: fonts and styling per module.
+//! `config.toml`: fonts, styling and options per module.
 //!
 //! Sections cascade: built-in defaults → `[default]` → `[modN]` → `["modN:variant"]`.
 
@@ -8,7 +8,7 @@ use serde::Deserialize;
 use std::collections::HashMap;
 use std::path::Path;
 
-pub const DEFAULT_FONTS_TOML: &str = include_str!("../extra/fonts.toml");
+pub const DEFAULT_CONFIG_TOML: &str = include_str!("../extra/config.toml");
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(untagged)]
@@ -23,6 +23,46 @@ pub enum FontSize {
 pub enum Weight {
     Num(u32),
     Name(String),
+}
+
+/// `padding = 28` (canvas pixels), or `padding = yes` / `padding = no`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Padding {
+    Px(f64),
+    /// yes: the module's usual padding. no: none, and the module fills (wraps
+    /// to) its layer edge to edge.
+    Toggle(bool),
+}
+
+impl<'de> Deserialize<'de> for Padding {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum V {
+            N(f64),
+            B(bool),
+            S(String),
+        }
+        match V::deserialize(d)? {
+            V::N(n) => Ok(Padding::Px(n)),
+            V::B(b) => Ok(Padding::Toggle(b)),
+            V::S(s) => parse_yes_no(&s).map(Padding::Toggle).ok_or_else(|| {
+                serde::de::Error::custom(format!(
+                    "padding: expected a number, yes or no, got \"{s}\""
+                ))
+            }),
+        }
+    }
+}
+
+/// The padding a module gets with `padding = yes`.
+pub fn default_padding(kind: &str) -> f64 {
+    match kind {
+        "mod2" => 28.0,
+        "mod3" => 8.0,
+        "mod4" => 6.0,
+        _ => 0.0,
+    }
 }
 
 impl Weight {
@@ -48,7 +88,7 @@ pub struct Style {
     /// "none", "layer" (the rectangle's colour from GIMP) or a CSS colour.
     pub background: Option<String>,
     pub radius: Option<f64>,
-    pub padding: Option<f64>,
+    pub padding: Option<Padding>,
     pub spacing: Option<f64>,
     // controls
     pub field_background: Option<String>,
@@ -59,13 +99,25 @@ pub struct Style {
     pub username_placeholder: Option<String>,
     pub password_placeholder: Option<String>,
     pub button_label: Option<String>,
+    // mod5 (profile picture)
+    /// "circle" or "square".
+    pub frame: Option<String>,
     // mod3 (power)
     pub buttons: Option<Vec<String>>,
     pub labels: Option<HashMap<String, String>>,
     pub orientation: Option<String>,
-    /// `dropdown = yes`: a single power icon that slides the menu open.
+    /// mod2: `dropdown = yes` picks the username from a list instead of typing it.
+    /// mod3: `dropdown = yes` is a single power icon that slides the menu open.
     #[serde(default, deserialize_with = "yes_no")]
     pub dropdown: Option<bool>,
+}
+
+fn parse_yes_no(s: &str) -> Option<bool> {
+    match s.trim().to_ascii_lowercase().as_str() {
+        "yes" | "on" | "true" => Some(true),
+        "no" | "off" | "false" => Some(false),
+        _ => None,
+    }
 }
 
 /// Accepts `true`/`false` and the strings "yes"/"no"/"on"/"off".
@@ -78,18 +130,15 @@ fn yes_no<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<bool>, D::Err
     }
     match V::deserialize(d)? {
         V::B(b) => Ok(Some(b)),
-        V::S(s) => match s.trim().to_ascii_lowercase().as_str() {
-            "yes" | "on" | "true" => Ok(Some(true)),
-            "no" | "off" | "false" => Ok(Some(false)),
-            other => Err(serde::de::Error::custom(format!(
-                "expected yes or no, got \"{other}\""
-            ))),
-        },
+        V::S(s) => parse_yes_no(&s)
+            .map(Some)
+            .ok_or_else(|| serde::de::Error::custom(format!("expected yes or no, got \"{s}\""))),
     }
 }
 
-/// TOML has no bare `yes`/`no`, so `key = yes` becomes `key = "yes"` before parsing.
-fn quote_yes_no(text: &str) -> String {
+/// TOML needs strings in quotes, so bare words like `key = yes` or
+/// `frame = circle` become `key = "yes"` before parsing.
+fn quote_bare_words(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for line in text.lines() {
         let fixed = line.split_once('=').and_then(|(key, value)| {
@@ -104,10 +153,9 @@ fn quote_yes_no(text: &str) -> String {
             let v = value.trim_start();
             let word: String = v.chars().take_while(|c| c.is_ascii_alphabetic()).collect();
             let rest = v[word.len()..].trim_start();
-            let is_word = matches!(
-                word.to_ascii_lowercase().as_str(),
-                "yes" | "no" | "on" | "off"
-            );
+            // true/false are TOML booleans; inf/nan are TOML numbers
+            let is_word =
+                !word.is_empty() && !matches!(word.as_str(), "true" | "false" | "inf" | "nan");
             (is_word && (rest.is_empty() || rest.starts_with('#')))
                 .then(|| format!("{key}= \"{word}\" {rest}"))
         });
@@ -124,6 +172,20 @@ macro_rules! merge_fields {
 }
 
 impl Style {
+    /// Padding in canvas pixels.
+    pub fn padding_px(&self, kind: &str) -> f64 {
+        match self.padding {
+            Some(Padding::Px(n)) => n.max(0.0),
+            Some(Padding::Toggle(true)) | None => default_padding(kind),
+            Some(Padding::Toggle(false)) => 0.0,
+        }
+    }
+
+    /// `padding = no`: the module fills its layer edge to edge.
+    pub fn wraps_layer(&self) -> bool {
+        self.padding == Some(Padding::Toggle(false))
+    }
+
     /// Fields set in `over` win.
     fn merged(&self, over: &Style) -> Style {
         merge_fields!(
@@ -145,6 +207,7 @@ impl Style {
             username_placeholder,
             password_placeholder,
             button_label,
+            frame,
             buttons,
             labels,
             orientation,
@@ -162,7 +225,7 @@ impl Style {
             align: Some("center".into()),
             background: Some("none".into()),
             radius: Some(0.0),
-            padding: Some(0.0),
+            padding: Some(Padding::Px(default_padding(kind))),
             spacing: Some(10.0),
             field_background: Some("rgba(255,255,255,0.10)".into()),
             accent: Some("rgba(255,255,255,0.20)".into()),
@@ -170,6 +233,7 @@ impl Style {
             username_placeholder: Some("Username".into()),
             password_placeholder: Some("Password".into()),
             button_label: Some("Log in".into()),
+            frame: Some("circle".into()),
             buttons: Some(vec!["suspend".into(), "reboot".into(), "poweroff".into()]),
             labels: Some(HashMap::new()),
             orientation: Some("horizontal".into()),
@@ -177,7 +241,6 @@ impl Style {
         };
         match kind {
             "mod1" => s.size = Some(FontSize::Word("fit".into())),
-            "mod2" => s.padding = Some(24.0),
             "mod3" | "mod4" => s.size = Some(FontSize::Px(16.0)),
             _ => {}
         }
@@ -224,7 +287,7 @@ pub struct Config {
 impl Config {
     pub fn load(path: &Path) -> Result<Config> {
         let text = std::fs::read_to_string(path)?;
-        Ok(toml::from_str(&quote_yes_no(&text))?)
+        Ok(toml::from_str(&quote_bare_words(&text))?)
     }
 
     /// Loads the config, falling back to defaults (with a message) so the
@@ -234,7 +297,7 @@ impl Config {
             Ok(c) => c,
             Err(e) => {
                 eprintln!(
-                    "gimplogin: {}: {e:#}\n  using default fonts",
+                    "gimplogin: {}: {e:#}\n  using the default settings",
                     path.display()
                 );
                 Config::default()
@@ -257,13 +320,48 @@ impl Config {
     }
 }
 
-/// Writes the default fonts.toml if missing. Returns true if it wrote one.
-pub fn ensure_fonts_toml() -> Result<bool> {
-    let path = paths::fonts_toml();
+/// Makes sure config.toml exists: renames an old fonts.toml to it, or writes
+/// the default one. Returns true if it wrote the default.
+pub fn ensure_config_toml() -> Result<bool> {
+    let path = paths::config_toml();
     if path.exists() {
         return Ok(false);
     }
     std::fs::create_dir_all(paths::config_dir())?;
-    std::fs::write(&path, DEFAULT_FONTS_TOML)?;
+    let old = paths::legacy_fonts_toml();
+    if old.exists() {
+        std::fs::rename(&old, &path)?;
+        println!("renamed {} -> {}", old.display(), path.display());
+        return Ok(false);
+    }
+    std::fs::write(&path, DEFAULT_CONFIG_TOML)?;
     Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_config_parses() {
+        let c: Config = toml::from_str(&quote_bare_words(DEFAULT_CONFIG_TOML)).unwrap();
+        let login = c.style("mod2", None);
+        assert_eq!(login.padding, Some(Padding::Toggle(true)));
+        assert_eq!(login.padding_px("mod2"), 28.0);
+        assert_eq!(c.style("mod5", None).frame.as_deref(), Some("circle"));
+    }
+
+    #[test]
+    fn padding_values() {
+        let c: Config = toml::from_str(&quote_bare_words(
+            "[mod2]\npadding = no\ndropdown = yes\n[mod3]\npadding = 4\n",
+        ))
+        .unwrap();
+        let login = c.style("mod2", None);
+        assert!(login.wraps_layer());
+        assert_eq!(login.padding_px("mod2"), 0.0);
+        assert_eq!(login.dropdown, Some(true));
+        assert_eq!(c.style("mod3", None).padding_px("mod3"), 4.0);
+        assert_eq!(c.style("mod4", None).padding_px("mod4"), 6.0);
+    }
 }

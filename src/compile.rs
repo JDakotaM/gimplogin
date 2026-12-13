@@ -1,6 +1,6 @@
 //! Theme compiler: runs GIMP headless (Script-Fu) on theme.xcf and produces
 //! `background.png` (module layers hidden), `layout.json` (module rectangles)
-//! and a copy of `fonts.toml`.
+//! and a copy of `config.toml`.
 //!
 //! GIMP does the rendering, so blend modes, effects, text layers etc. all look
 //! exactly like they do in GIMP. Rust then measures the module rectangles from
@@ -391,8 +391,9 @@ pub fn recompile() -> Result<()> {
     let _ = std::fs::remove_file(build.join("layers.tsv"));
     let _ = std::fs::remove_file(build.join("modules.png"));
 
-    crate::config::ensure_fonts_toml()?;
-    std::fs::copy(paths::fonts_toml(), build.join("fonts.toml"))?;
+    crate::config::ensure_config_toml()?;
+    std::fs::copy(paths::config_toml(), build.join("config.toml"))?;
+    let _ = std::fs::remove_file(build.join("fonts.toml"));
     println!("compiled theme -> {}", build.display());
 
     install_system_theme(&build)
@@ -402,9 +403,11 @@ pub fn recompile() -> Result<()> {
 fn install_system_theme(build: &Path) -> Result<()> {
     let sys = Path::new(paths::SYSTEM_THEME_DIR);
     if sys.is_dir() && dir_writable(sys) {
-        for f in ["background.png", "layout.json", "fonts.toml"] {
+        for f in ["background.png", "layout.json", "config.toml"] {
             std::fs::copy(build.join(f), sys.join(f)).with_context(|| format!("copying {f}"))?;
         }
+        // from before fonts.toml was renamed to config.toml
+        let _ = std::fs::remove_file(sys.join("fonts.toml"));
         println!("installed theme -> {}", sys.display());
     } else {
         let user = std::env::var("USER").unwrap_or_else(|_| "$USER".into());
@@ -418,7 +421,7 @@ fn install_system_theme(build: &Path) -> Result<()> {
     Ok(())
 }
 
-/// `gimplogin --init`: writes a sample theme.xcf and fonts.toml if they don't exist.
+/// `gimplogin --init`: writes a sample theme.xcf and config.toml if they don't exist.
 pub fn init() -> Result<()> {
     let dir = paths::config_dir();
     std::fs::create_dir_all(&dir)?;
@@ -430,12 +433,12 @@ pub fn init() -> Result<()> {
         run_script_fu(&SAMPLE_SCM.replace("@XCF@", &scheme_str(&xcf)), &dir)?;
         println!("wrote {}", xcf.display());
     }
-    if crate::config::ensure_fonts_toml()? {
-        println!("wrote {}", paths::fonts_toml().display());
+    if crate::config::ensure_config_toml()? {
+        println!("wrote {}", paths::config_toml().display());
     } else {
         println!(
             "{} already exists, leaving it alone",
-            paths::fonts_toml().display()
+            paths::config_toml().display()
         );
     }
     println!("next: open the theme in GIMP, then run `gimplogin -rc` and `gimplogin -t`");

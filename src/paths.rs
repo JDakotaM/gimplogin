@@ -1,7 +1,7 @@
 //! Where gimplogin keeps its files.
 //!
-//! - `~/.config/gimplogin/`         theme.xcf + fonts.toml (what you edit)
-//! - `~/.config/gimplogin/build/`   compiled theme (background.png, layout.json, fonts.toml)
+//! - `~/.config/gimplogin/`         theme.xcf + config.toml (what you edit)
+//! - `~/.config/gimplogin/build/`   compiled theme (background.png, layout.json, config.toml)
 //! - `/var/lib/gimplogin/`          compiled theme the real greeter reads at boot
 //! - `/var/cache/gimplogin/`        greeter state (last user / session)
 
@@ -31,8 +31,25 @@ pub fn theme_xcf() -> PathBuf {
     config_dir().join("theme.xcf")
 }
 
-pub fn fonts_toml() -> PathBuf {
+pub fn config_toml() -> PathBuf {
+    config_dir().join("config.toml")
+}
+
+/// What config.toml used to be called. Read if config.toml doesn't exist yet,
+/// and renamed to config.toml by `-rc` / `--init`.
+pub fn legacy_fonts_toml() -> PathBuf {
     config_dir().join("fonts.toml")
+}
+
+/// The config file to read: config.toml, or an old fonts.toml if that's all there is.
+pub fn config_in(dir: &std::path::Path) -> PathBuf {
+    let new = dir.join("config.toml");
+    let old = dir.join("fonts.toml");
+    if !new.exists() && old.exists() {
+        old
+    } else {
+        new
+    }
 }
 
 pub fn build_dir() -> PathBuf {

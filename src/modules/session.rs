@@ -10,14 +10,14 @@ use gtk::prelude::*;
 
 /// Labels for the picker's items; `ellipsize` for the closed button, so a long
 /// name can't push the module wider than its rectangle.
-fn label_factory(ellipsize: bool) -> gtk::SignalListItemFactory {
+pub(super) fn label_factory(ellipsize: bool, xalign: f32) -> gtk::SignalListItemFactory {
     let factory = gtk::SignalListItemFactory::new();
     factory.connect_setup(move |_, item| {
         let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
             return;
         };
         let label = gtk::Label::new(None);
-        label.set_xalign(0.0);
+        label.set_xalign(xalign);
         if ellipsize {
             label.set_ellipsize(gtk::pango::EllipsizeMode::End);
             label.set_hexpand(true);
@@ -54,8 +54,8 @@ pub fn build(_style: &Style, ctx: &ModuleCtx) -> Built {
     }
     let names: Vec<&str> = ctx.sessions.iter().map(|s| s.name.as_str()).collect();
     let dropdown = gtk::DropDown::from_strings(&names);
-    dropdown.set_factory(Some(&label_factory(true)));
-    dropdown.set_list_factory(Some(&label_factory(false)));
+    dropdown.set_factory(Some(&label_factory(true, 0.0)));
+    dropdown.set_list_factory(Some(&label_factory(false, 0.0)));
     dropdown.set_selected(ctx.selected_session.get() as u32);
     dropdown.add_css_class("gl-session");
     dropdown.set_hexpand(true);
@@ -63,7 +63,17 @@ pub fn build(_style: &Style, ctx: &ModuleCtx) -> Built {
     let selected = ctx.selected_session.clone();
     dropdown.connect_selected_notify(move |d| selected.set(d.selected() as usize));
 
-    // the open list takes the picker's current width (which follows the layer)
+    match_popover_width(&dropdown);
+
+    b.append(&dropdown);
+    Built {
+        widget: b.upcast(),
+        focus: None,
+    }
+}
+
+/// The open list takes the dropdown's current width (which follows the layer).
+pub(super) fn match_popover_width(dropdown: &gtk::DropDown) {
     let mut child = dropdown.first_child();
     while let Some(c) = child {
         if let Some(popover) = c.downcast_ref::<gtk::Popover>() {
@@ -75,11 +85,5 @@ pub fn build(_style: &Style, ctx: &ModuleCtx) -> Built {
             });
         }
         child = c.next_sibling();
-    }
-
-    b.append(&dropdown);
-    Built {
-        widget: b.upcast(),
-        focus: None,
     }
 }

@@ -10,6 +10,7 @@ mod paths;
 mod sessions;
 mod themelayout;
 mod ui;
+mod users;
 
 use backend::Mode;
 use std::path::PathBuf;
@@ -25,18 +26,19 @@ USAGE:
                                any password works, \"fail\" fails, Esc quits)
          add -f, --fullscreen  to preview fullscreen at your monitor's size
              --screenshot FILE save the preview as a PNG and quit
-  gimplogin --init             create a sample theme.xcf and fonts.toml
+  gimplogin --init             create a sample theme.xcf and config.toml
   gimplogin [--theme-dir DIR]  run as the greetd greeter (default DIR: /var/lib/gimplogin)
   gimplogin -h, --help
 
 LAYERS (in theme.xcf):
   mod1  clock          mod2  login
   mod3  power menu     mod4  desktop session picker
-  Name a layer mod1:date (etc.) to style it with [\"mod1:date\"] in fonts.toml.
+  mod5  profile picture
+  Name a layer mod1:date (etc.) to style it with [\"mod1:date\"] in config.toml.
 
 FILES:
   ~/.config/gimplogin/theme.xcf    the theme (edit in GIMP)
-  ~/.config/gimplogin/fonts.toml   fonts and styling per module
+  ~/.config/gimplogin/config.toml  fonts, styling and options per module
 ";
 
 fn main() -> ExitCode {
@@ -95,16 +97,16 @@ fn main() -> ExitCode {
         return exit(ui::run(ui::Options {
             mode: Mode::Test,
             theme_dir: paths::build_dir(),
-            fonts: paths::fonts_toml(),
+            config: paths::config_in(&paths::config_dir()),
             fullscreen: has(&["-f", "--fullscreen"]),
             screenshot,
         }));
     } else {
-        let fonts = theme_dir.join("fonts.toml");
+        let config = paths::config_in(&theme_dir);
         return exit(ui::run(ui::Options {
             mode: Mode::Greeter,
             theme_dir,
-            fonts,
+            config,
             fullscreen: true,
             screenshot: None,
         }));

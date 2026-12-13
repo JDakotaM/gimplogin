@@ -1,4 +1,4 @@
-# gimplogin fonts & styling
+# gimplogin config: fonts, styling and options per module
 #
 # Sections cascade: [default] -> [modN] -> ["modN:variant"]
 # A layer named "mod1:date" in GIMP uses [mod1] plus ["mod1:date"].
@@ -6,6 +6,8 @@
 # Sizes (size, radius, padding, spacing) are in *canvas pixels* of your
 # theme.xcf, so everything scales with the screen like the artwork does.
 # size = "fit" scales the text to the rectangle.
+# radius = corner radius of the module's box (and, halved, of its fields and
+# buttons). 0 = square corners.
 #
 # Colours: any CSS colour: "#fff", "#ffffffcc", "rgba(0,0,0,0.5)", "white".
 # background = "none" (just the artwork), "layer" (the rectangle's colour
@@ -32,6 +34,7 @@ size = "fit"
 weight = 300
 color = "layer"                # text in the mod1 layer's colour
 format = "%H:%M"               # strftime format
+radius = 0                     # corner radius (shows with a background)
 
 ["mod1:date"]                  # a second clock layer named mod1:date
 size = "fit"
@@ -41,9 +44,16 @@ format = "%A, %d %B"
 [mod2]                         # login
 size = 18
 background = "layer"
-radius = 24
-padding = 28
+radius = 24                    # corner radius
+# padding = yes: space between the layer's edge and the fields.
+# padding = no: no space; the fields stretch to fill (wrap to) the layer.
+# (A number, e.g. padding = 40, also works.)
+padding = yes
 spacing = 12
+# dropdown = yes: pick the username from a list of this computer's users;
+# the default user (default_user above, or the last one) is preselected.
+# dropdown = no: type the username.
+dropdown = no
 field_background = "rgba(255,255,255,0.10)"
 accent = "rgba(255,255,255,0.22)"
 username_placeholder = "Username"
@@ -53,7 +63,7 @@ button_label = "Log in"        # "" hides the button (Enter still logs in)
 [mod3]                         # power menu
 size = 16
 background = "layer"
-radius = 24
+radius = 24                    # corner radius
 padding = 8
 buttons = ["suspend", "reboot", "poweroff"]   # also: hibernate
 orientation = "horizontal"     # horizontal | vertical (when dropdown = no)
@@ -67,5 +77,11 @@ dropdown = no
 [mod4]                         # session / desktop environment picker
 size = 16
 background = "layer"
-radius = 24
+radius = 24                    # corner radius
 padding = 6
+
+[mod5]                         # profile picture of the user in mod2
+# The picture you set with your desktop's settings, Mugshot, or any tool that
+# uses AccountsService (or ~/.face). Without one, a person icon is shown.
+frame = circle                 # circle | square
+background = "layer"           # behind the icon / transparent pictures
