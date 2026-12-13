@@ -1,0 +1,12 @@
+# Recompiles the theme whenever you save theme.xcf or fonts.toml in GIMP / your editor.
+# Install:  cp extra/gimplogin-recompile.* ~/.config/systemd/user/
+#           systemctl --user enable --now gimplogin-recompile.path
+[Unit]
+Description=Watch gimplogin theme files
+
+[Path]
+PathChanged=%h/.config/gimplogin/theme.xcf
+PathChanged=%h/.config/gimplogin/fonts.toml
+
+[Install]
+WantedBy=default.target

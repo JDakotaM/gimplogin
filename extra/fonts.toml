@@ -1,0 +1,71 @@
+# gimplogin fonts & styling
+#
+# Sections cascade: [default] -> [modN] -> ["modN:variant"]
+# A layer named "mod1:date" in GIMP uses [mod1] plus ["mod1:date"].
+#
+# Sizes (size, radius, padding, spacing) are in *canvas pixels* of your
+# theme.xcf, so everything scales with the screen like the artwork does.
+# size = "fit" scales the text to the rectangle.
+#
+# Colours: any CSS colour: "#fff", "#ffffffcc", "rgba(0,0,0,0.5)", "white".
+# background = "none" (just the artwork), "layer" (the rectangle's colour
+# and opacity from GIMP), or a colour.
+# color = "layer" makes the text the rectangle's colour (opaque).
+#
+# Edit this file and re-run `gimplogin -t` to preview (no recompile needed).
+# Run `gimplogin -rc` to push changes to the login screen.
+
+[general]
+# default_user = "dakota"      # otherwise the last user who logged in
+# default_session = "niri"     # name or .desktop file; otherwise the last one used
+# xsession_wrapper = "startx /usr/bin/env"
+fit = "stretch"                # stretch | cover | contain (other aspect ratios)
+# background_color = "#000000"
+
+[default]
+family = "Sans"
+color = "#ffffff"
+
+[mod1]                         # clock
+family = "Sans"
+size = "fit"
+weight = 300
+color = "layer"                # text in the mod1 layer's colour
+format = "%H:%M"               # strftime format
+
+["mod1:date"]                  # a second clock layer named mod1:date
+size = "fit"
+weight = 400
+format = "%A, %d %B"
+
+[mod2]                         # login
+size = 18
+background = "layer"
+radius = 24
+padding = 28
+spacing = 12
+field_background = "rgba(255,255,255,0.10)"
+accent = "rgba(255,255,255,0.22)"
+username_placeholder = "Username"
+password_placeholder = "Password"
+button_label = "Log in"        # "" hides the button (Enter still logs in)
+
+[mod3]                         # power menu
+size = 16
+background = "layer"
+radius = 24
+padding = 8
+buttons = ["suspend", "reboot", "poweroff"]   # also: hibernate
+orientation = "horizontal"     # horizontal | vertical (when dropdown = no)
+# dropdown = yes: just a power icon in the mod3 rectangle; clicking it slides
+# the buttons out below it (or above it, if there's no room underneath).
+# dropdown = no: the buttons fill the rectangle (like above).
+dropdown = no
+# [mod3.labels]
+# poweroff = "⏻"
+
+[mod4]                         # session / desktop environment picker
+size = 16
+background = "layer"
+radius = 24
+padding = 6
