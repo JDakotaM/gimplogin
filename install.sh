@@ -67,9 +67,9 @@ GIMP_BIN="$(command -v gimp-console || command -v gimp || true)"
 case "$("$GIMP_BIN" --version 2>/dev/null)" in
     *" 2."*) die "gimplogin needs GIMP 3 or newer, you have: $("$GIMP_BIN" --version)" ;;
 esac
-# Edition 2024 needs Rust 1.85+
+# File::try_lock needs Rust 1.89+
 rust_minor="$(rustc --version | sed -E 's/^rustc 1\.([0-9]+).*/\1/')"
-if [ "$rust_minor" -lt 85 ] 2>/dev/null; then
+if [ "$rust_minor" -lt 89 ] 2>/dev/null; then
     die "Rust is too old ($(rustc --version)). Install a newer one with https://rustup.rs and re-run."
 fi
 

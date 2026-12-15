@@ -148,15 +148,18 @@ fn run_script_fu(script: &str, work_dir: &Path) -> Result<()> {
     let scm = work_dir.join("gimplogin.scm");
     std::fs::write(&scm, script)?;
     let load = format!("(load \"{}\")", scheme_str(&scm));
+    // --quit rather than a final (gimp-quit 0): after a script error GIMP skips
+    // the remaining batch commands, so it would never quit and -rc would hang.
     let out = Command::new(&gimp)
         .args([
             "-i",
             "-n",
+            "--quit",
             "--batch-interpreter=plug-in-script-fu-eval",
             "-b",
         ])
         .arg(&load)
-        .args(["-b", "(gimp-quit 0)"])
+        .stdin(std::process::Stdio::null())
         .output()
         .with_context(|| format!("running {}", gimp.display()))?;
     let _ = std::fs::remove_file(&scm);
@@ -320,19 +323,48 @@ pub fn recompile() -> Result<()> {
     }
     let build = paths::build_dir();
     std::fs::create_dir_all(&build)?;
-    for f in ["background.png", "modules.png", "layers.tsv", "layout.json"] {
-        let _ = std::fs::remove_file(build.join(f));
+
+    // Only one compile at a time: saving config.toml / theme.xcf starts one
+    // through gimplogin-recompile.path, and `gimplogin -rc` right after would
+    // otherwise run a second GIMP over the same files.
+    let lock = std::fs::File::create(build.join(".lock"))?;
+    if lock.try_lock().is_err() {
+        println!("another recompile is running, waiting for it…");
+        lock.lock()?;
     }
 
+    // GIMP writes into a scratch folder of this run, so nothing else can
+    // delete its files halfway through.
+    let work = build.join(format!(".work-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&work);
+    std::fs::create_dir_all(&work)?;
+    let result = compile_into(&xcf, &build, &work);
+    let _ = std::fs::remove_dir_all(&work);
+    result?;
+
+    crate::config::ensure_config_toml()?;
+    std::fs::copy(paths::config_toml(), build.join("config.toml"))?;
+    let _ = std::fs::remove_file(build.join("fonts.toml"));
+    for f in ["modules.png", "layers.tsv"] {
+        let _ = std::fs::remove_file(build.join(f)); // left by older versions
+    }
+    println!("compiled theme -> {}", build.display());
+
+    install_system_theme(&build)
+}
+
+/// Renders `xcf` with GIMP in `work`, then writes background.png and
+/// layout.json to `build`.
+fn compile_into(xcf: &Path, build: &Path, work: &Path) -> Result<()> {
     println!("rendering {} with GIMP…", xcf.display());
     let script = COMPILE_SCM
-        .replace("@XCF@", &scheme_str(&xcf))
-        .replace("@OUT@", &scheme_str(&build));
-    run_script_fu(&script, &build)?;
+        .replace("@XCF@", &scheme_str(xcf))
+        .replace("@OUT@", &scheme_str(work));
+    run_script_fu(&script, work)?;
 
-    let (canvas, raw) = parse_layers_tsv(&build.join("layers.tsv"))?;
-    let modules_png = read_png_rgba(&build.join("modules.png")).context("reading modules.png")?;
-    if !build.join("background.png").exists() {
+    let (canvas, raw) = parse_layers_tsv(&work.join("layers.tsv"))?;
+    let modules_png = read_png_rgba(&work.join("modules.png")).context("reading modules.png")?;
+    if !work.join("background.png").exists() {
         bail!("GIMP didn't write background.png");
     }
 
@@ -385,18 +417,14 @@ pub fn recompile() -> Result<()> {
 
     let layout = Layout { canvas, modules };
     std::fs::write(
-        build.join("layout.json"),
+        work.join("layout.json"),
         serde_json::to_string_pretty(&layout)?,
     )?;
-    let _ = std::fs::remove_file(build.join("layers.tsv"));
-    let _ = std::fs::remove_file(build.join("modules.png"));
-
-    crate::config::ensure_config_toml()?;
-    std::fs::copy(paths::config_toml(), build.join("config.toml"))?;
-    let _ = std::fs::remove_file(build.join("fonts.toml"));
-    println!("compiled theme -> {}", build.display());
-
-    install_system_theme(&build)
+    // rename is atomic, so the build folder never has half a theme in it
+    for f in ["background.png", "layout.json"] {
+        std::fs::rename(work.join(f), build.join(f)).with_context(|| format!("moving {f}"))?;
+    }
+    Ok(())
 }
 
 /// Copies the compiled theme to /var/lib/gimplogin for the real greeter.
